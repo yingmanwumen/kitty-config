@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SOCKET="unix:/tmp/kitty-qat"
 ACTIVE_OUTPUT="$(qdbus6 org.kde.KWin /KWin org.kde.KWin.activeOutputName 2>/dev/null || true)"
 
 # Compute 50% height (px) and 5% left/right margins (90% width, matching Yakuake default)
@@ -31,15 +32,19 @@ except Exception:
 PY
 )" || true
 
-ARGS=(--instance-group "quick-access-${ACTIVE_OUTPUT:-default}")
-if [[ -n "${ACTIVE_OUTPUT:-}" ]]; then
-    ARGS+=(-o "output_name=$ACTIVE_OUTPUT")
+if kitten @ --to "$SOCKET" ls >/dev/null 2>&1; then
+    RESIZE_ARGS=(--to "$SOCKET" resize-os-window --action=os-panel --incremental)
+    [[ -n "${ACTIVE_OUTPUT:-}" ]] && RESIZE_ARGS+=("output-name=$ACTIVE_OUTPUT")
+    [[ -n "${LINES_PX:-}" ]] && RESIZE_ARGS+=("lines=$LINES_PX")
+    [[ -n "${MARGIN_X:-}" ]] && RESIZE_ARGS+=("margin-left=$MARGIN_X" "margin-right=$MARGIN_X")
+    kitten @ "${RESIZE_ARGS[@]}" >/dev/null 2>&1 || true
+    exec kitten quick-access-terminal --instance-group quick-access --listen-on "$SOCKET" "$@"
 fi
-if [[ -n "${LINES_PX:-}" ]]; then
-    ARGS+=(-o "lines=$LINES_PX")
-fi
-if [[ -n "${MARGIN_X:-}" ]]; then
-    ARGS+=(-o "margin_left=$MARGIN_X" -o "margin_right=$MARGIN_X")
-fi
+
+rm -f /tmp/kitty-qat
+ARGS=(--instance-group quick-access --listen-on "$SOCKET")
+[[ -n "${ACTIVE_OUTPUT:-}" ]] && ARGS+=(-o "output_name=$ACTIVE_OUTPUT")
+[[ -n "${LINES_PX:-}" ]] && ARGS+=(-o "lines=$LINES_PX")
+[[ -n "${MARGIN_X:-}" ]] && ARGS+=(-o "margin_left=$MARGIN_X" -o "margin_right=$MARGIN_X")
 
 exec kitten quick-access-terminal "${ARGS[@]}" "$@"
